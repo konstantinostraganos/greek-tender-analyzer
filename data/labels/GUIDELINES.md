@@ -57,3 +57,12 @@ self-contained?
 - `evidence_page`: first physical page (as shown in the PDF viewer) where the
   participation terms clearly appear; for long tenders usually the table of contents.
 - `notes`: short reason, without commas; write `unsure` when in doubt, to review later.
+
+- **Summary and full tender in one PDF**: when the summary page is followed by
+  the full tender in the same file, the label is `full_tender`: it describes
+  the whole file. Example (test set): `26PROC019989697`.
+- **EU notices in the newer eForms layout** (sections "1. Αγοραστής",
+  "2. Διαδικασία", "5. Παρτίδα", no "II.1.1)") are `eu_notice` like the older
+  forms. Examples (test set): `26PROC019082867`, `26PROC020058417`, `26PROC019847943`.
+- **Clarification notices** (*παροχή διευκρινίσεων*, questions and answers on
+  an existing tender) are `other`. Example (test set): `26PROC018409647`.
