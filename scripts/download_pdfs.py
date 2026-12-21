@@ -1,9 +1,11 @@
-"""Download the source PDFs listed in the sample manifest.
+"""Download the source PDFs listed in a sample manifest.
 
-PDFs are kept out of git; this script is how anyone recreates
-data/raw/pdfs/ from the committed manifest.
+PDFs are kept out of git; this script is how anyone recreates them from the
+committed manifests: the development sample by default, the test set with
+--set test.
 """
 
+import argparse
 import csv
 import sys
 import time
@@ -13,8 +15,12 @@ import requests
 
 BASE_URL = "https://cerpp.eprocurement.gov.gr/khmdhs-opendata"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-MANIFEST_PATH = PROJECT_ROOT / "data" / "sample_manifest.csv"
-PDF_DIR = PROJECT_ROOT / "data" / "raw" / "pdfs"
+# Separate folders keep the two sets apart, so no development script can
+# pick up a test document by accident.
+SETS = {
+    "dev": (PROJECT_ROOT / "data" / "sample_manifest.csv", PROJECT_ROOT / "data" / "raw" / "pdfs"),
+    "test": (PROJECT_ROOT / "data" / "test_manifest.csv", PROJECT_ROOT / "data" / "raw" / "test_pdfs"),
+}
 
 # The documented limit is 350 requests per minute; staying far below it
 # keeps the load on a public service negligible.
@@ -51,14 +57,20 @@ def download(adam, target):
 
 
 def main():
-    PDF_DIR.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description="Download the PDFs of a sample manifest.")
+    # Defaults to dev so the documented command for the development set is unchanged.
+    parser.add_argument("--set", choices=SETS, default="dev", dest="sample_set")
+    args = parser.parse_args()
+    manifest_path, pdf_dir = SETS[args.sample_set]
 
-    with MANIFEST_PATH.open(encoding="utf-8-sig", newline="") as f:
+    pdf_dir.mkdir(parents=True, exist_ok=True)
+
+    with manifest_path.open(encoding="utf-8-sig", newline="") as f:
         adams = [row["adam"] for row in csv.DictReader(f)]
 
     downloaded, skipped, failed = 0, 0, []
     for index, adam in enumerate(adams, start=1):
-        target = PDF_DIR / f"{adam}.pdf"
+        target = pdf_dir / f"{adam}.pdf"
         if target.exists() and is_pdf(target):
             skipped += 1
             continue
