@@ -3,7 +3,8 @@
 Writes data/processed/predictions/llm.csv in the same layout as the labels, to be
 scored with: python scripts\\evaluate_fields.py llm
 With --second-look, fields the model did not find are asked again with the next
-pages, and the answers go to llm_v2.csv instead.
+pages, and the answers go to llm_v2.csv instead. With --set test, the test set is
+used and the answers go to data/processed/predictions/test/.
 
 The free tier allows about 200,000 tokens a day and a full run needs more, so the
 run stops cleanly at the daily limit; running it again the next day reuses every
@@ -24,9 +25,7 @@ from tender_analyzer.field_extraction import (
 from tender_analyzer.pages import extract_pages
 
 # Works because Python puts this script's own folder (scripts/) on the import path.
-from check_fields import FIELDS_PATH
-from evaluate_document_check import PDF_DIR, PROJECT_ROOT
-from evaluate_fields import PREDICTIONS_DIR
+from document_sets import PROJECT_ROOT, pop_set_option
 
 SECOND_LOOK_FLAG = "--second-look"
 CACHE_DIR = PROJECT_ROOT / "data" / "processed" / "llm_cache" / "fields" / DEFAULT_MODEL.replace("/", "_")
@@ -34,15 +33,15 @@ COLUMNS = ["adam", "field", "status", "value", "page", "notes", "quote"]
 
 
 def main():
-    with FIELDS_PATH.open(encoding="utf-8-sig", newline="") as handle:
+    doc_set, arguments = pop_set_option(sys.argv[1:])
+    with doc_set.field_labels.open(encoding="utf-8-sig", newline="") as handle:
         # Only the list of documents is read from the labels, never the answers.
         adams = list(dict.fromkeys(row["adam"] for row in csv.DictReader(handle)))
 
     # The second look is written to its own file so it can be compared with the first run.
-    arguments = sys.argv[1:]
     second_look = SECOND_LOOK_FLAG in arguments
     extract = extract_field_with_second_look if second_look else extract_field
-    out_path = PREDICTIONS_DIR / ("llm_v2.csv" if second_look else "llm.csv")
+    out_path = doc_set.predictions_dir / ("llm_v2.csv" if second_look else "llm.csv")
 
     # Optional ADAMs restrict the run, to try the prompt on a few documents first.
     only = [argument for argument in arguments if argument != SECOND_LOOK_FLAG]
@@ -56,7 +55,7 @@ def main():
     client = make_client()
     rows, tokens, stopped = [], 0, False
     for adam in adams:
-        pages = extract_pages(PDF_DIR / f"{adam}.pdf")
+        pages = extract_pages(doc_set.pdf_dir / f"{adam}.pdf")
         for field in ALLOWED_STATUS:
             try:
                 answer = extract(pages, field, client, cache_dir=CACHE_DIR)
@@ -72,12 +71,14 @@ def main():
                 source += ", from second look"
             print(f"  {adam} {field:<16} {answer.status or 'INVALID':<14} "
                   f"pages {answer.retrieved_pages}  ({source}) {answer.error}")
+            # Recorded so the scorer can tell which wrong values the second look introduced.
+            notes = f"retrieved {answer.retrieved_pages}" + (" - second look" if answer.second_look else "")
             rows.append([adam, field, answer.status or "", answer.value,
-                         answer.page or "", f"retrieved {answer.retrieved_pages}", answer.quote])
+                         answer.page or "", notes, answer.quote])
         if stopped:
             break
 
-    PREDICTIONS_DIR.mkdir(parents=True, exist_ok=True)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(COLUMNS)

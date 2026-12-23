@@ -17,6 +17,9 @@ from pathlib import Path
 
 from tender_analyzer.pages import extract_pages
 
+# Works because Python puts this script's own folder (scripts/) on the import path.
+from document_sets import load_document_labels, pop_set_option
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PDF_DIR = PROJECT_ROOT / "data" / "raw" / "pdfs"
 LABELS_PATH = PROJECT_ROOT / "data" / "labels" / "document_types.csv"
@@ -154,10 +157,12 @@ def evaluate(name, checker, labels, pages_by_adam):
 
 
 def main():
-    labels = load_labels()
+    doc_set, args = pop_set_option(sys.argv[1:])
+    labels = load_document_labels(doc_set.document_labels)
+    print(f"Set: {doc_set.name}, {len(labels)} documents")
     # Optional ADAMs after the checker name restrict the run to those documents, so a
     # change can be tried on a few telling cases before a full run spends the daily limit.
-    only = set(sys.argv[2:])
+    only = set(args[1:])
     if only:
         unknown = only - set(labels)
         if unknown:
@@ -165,16 +170,16 @@ def main():
             sys.exit(1)
         labels = {adam: label for adam, label in labels.items() if adam in only}
 
-    missing = [adam for adam in labels if not (PDF_DIR / f"{adam}.pdf").exists()]
+    missing = [adam for adam in labels if not (doc_set.pdf_dir / f"{adam}.pdf").exists()]
     if missing:
         print(f"Missing PDFs: {', '.join(missing)}")
         sys.exit(1)
 
     # Extracted once and shared, so adding checkers does not multiply the PDF reading time.
-    pages_by_adam = {adam: extract_pages(PDF_DIR / f"{adam}.pdf") for adam in labels}
+    pages_by_adam = {adam: extract_pages(doc_set.pdf_dir / f"{adam}.pdf") for adam in labels}
 
     # The first argument runs only the checkers whose name contains it, e.g. "llm".
-    selected = sys.argv[1] if len(sys.argv) > 1 else ""
+    selected = args[0] if args else ""
     for name, make_checker in CHECKERS.items():
         if selected in name:
             evaluate(name, make_checker(), labels, pages_by_adam)

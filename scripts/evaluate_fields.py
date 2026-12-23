@@ -1,5 +1,7 @@
 """Score field predictions against the manual labels in data/labels/fields.csv.
 
+Usage: python scripts\\evaluate_fields.py <method> [--set test]
+
 Every extraction method writes its answers to data/processed/predictions/<name>.csv
 with the same columns as the labels, and this script scores them. Keeping the two
 apart means an expensive LLM run happens once and can be re-scored freely, and that
@@ -15,10 +17,11 @@ from tender_analyzer.field_extraction import quote_found
 from tender_analyzer.pages import extract_pages
 
 # Works because Python puts this script's own folder (scripts/) on the import path.
-from check_fields import FIELDS_PATH, squash
-from evaluate_document_check import PDF_DIR, PROJECT_ROOT
+from check_fields import squash
+from document_sets import PROJECT_ROOT, SETS, pop_set_option
 
-PREDICTIONS_DIR = PROJECT_ROOT / "data" / "processed" / "predictions"
+# Kept for scripts that still import it for the development set.
+PREDICTIONS_DIR = SETS["dev"].predictions_dir
 FIELDS = ("deadline", "estimated_value", "bid_guarantee")
 PRESENT = {"stated", "required", "explicitly_not_required", "optional", "refers_elsewhere"}
 
@@ -81,9 +84,9 @@ def value_matches(field, gold, predicted):
     return guarantee_numbers(got) == guarantee_numbers(expected)
 
 
-def score(method):
-    gold_rows = load(FIELDS_PATH)
-    predictions_path = PREDICTIONS_DIR / f"{method}.csv"
+def score(method, doc_set):
+    gold_rows = load(doc_set.field_labels)
+    predictions_path = doc_set.predictions_dir / f"{method}.csv"
     if not predictions_path.exists():
         print(f"No predictions at {predictions_path.relative_to(PROJECT_ROOT)}")
         sys.exit(1)
@@ -98,11 +101,13 @@ def score(method):
     pages_by_adam = {}
     for adam, _ in gold_rows:
         if adam not in pages_by_adam:
-            pages_by_adam[adam] = extract_pages(PDF_DIR / f"{adam}.pdf")
+            pages_by_adam[adam] = extract_pages(doc_set.pdf_dir / f"{adam}.pdf")
 
     totals = {field: {k: [0, 0] for k in ("status", "value", "page", "full")} for field in FIELDS}
     invented = {field: [0, 0] for field in FIELDS}
     missed = {field: [0, 0] for field in FIELDS}
+    wrong = {field: [0, 0] for field in FIELDS}
+    wrong_from_second_look = 0
     quotes = [0, 0]
     errors = []
 
@@ -125,6 +130,17 @@ def score(method):
             totals[field]["value"][1] += 1
             if not value_ok:
                 flags.append("value")
+
+            # A confident wrong value misleads more than an abstention, which at least
+            # sends the reader to the document. The v2 adoption criterion did not
+            # measure this, so it was added before the test set was scored.
+            wrong[field][1] += 1
+            gave_value = p_status in PRESENT and (predicted.get("value") or "").strip()
+            if gave_value and not value_ok:
+                wrong[field][0] += 1
+                flags.append("WRONG VALUE")
+                if "second look" in predicted.get("notes", ""):
+                    wrong_from_second_look += 1
 
         # A page counts if it holds the labelled sentence or the value itself, so a
         # method that finds the same value stated in other words elsewhere is not penalised.
@@ -174,15 +190,18 @@ def score(method):
     def ratio(pair):
         return f"{pair[0]}/{pair[1]}" if pair[1] else "-"
 
-    print(f"=== {method} ===")
+    print(f"=== {method} ({doc_set.name} set) ===")
     if left_out:
         print(f"Scored on {len(covered)} documents; {len(left_out)} without predictions left out")
     print()
-    print(f"{'field':<16}{'status':>8}{'value':>8}{'page':>8}{'full':>8}{'invented':>10}{'missed':>8}")
+    print(f"{'field':<16}{'status':>8}{'value':>8}{'page':>8}{'full':>8}{'invented':>10}{'missed':>8}"
+          f"{'wrong':>8}")
     for field in FIELDS:
         t = totals[field]
         print(f"{field:<16}{ratio(t['status']):>8}{ratio(t['value']):>8}{ratio(t['page']):>8}"
-              f"{ratio(t['full']):>8}{ratio(invented[field]):>10}{ratio(missed[field]):>8}")
+              f"{ratio(t['full']):>8}{ratio(invented[field]):>10}{ratio(missed[field]):>8}"
+              f"{ratio(wrong[field]):>8}")
+    print("wrong = a value was given but it is not the labelled one")
 
     # The floor any method must beat: always answering the most common status.
     print("\nAlways-majority status:")
@@ -195,12 +214,14 @@ def score(method):
         print(f"  {field:<16} always {top}: {counts[top]}/{sum(counts.values())}")
 
     print(f"\nQuotes found on the stated page: {ratio(quotes)}")
+    print(f"Wrong values that came from the second look: {wrong_from_second_look}")
     print(f"\nRows with errors ({len(errors)}):")
     print("\n".join(errors))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        print("Usage: python scripts\\evaluate_fields.py <method>   e.g. rules")
+    doc_set, args = pop_set_option(sys.argv[1:])
+    if len(args) != 1:
+        print("Usage: python scripts\\evaluate_fields.py <method> [--set test]   e.g. rules")
         sys.exit(1)
-    score(sys.argv[1])
+    score(args[0], doc_set)
