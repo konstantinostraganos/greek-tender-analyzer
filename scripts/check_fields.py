@@ -15,9 +15,12 @@ from tender_analyzer.normalize import normalize_text
 from tender_analyzer.pages import extract_pages
 
 # Works because Python puts this script's own folder (scripts/) on the import path.
-from evaluate_document_check import PDF_DIR, POSITIVE_LABEL, PROJECT_ROOT, load_labels
+from document_sets import SETS, load_document_labels, pop_set_option
+from evaluate_document_check import POSITIVE_LABEL
 
-FIELDS_PATH = PROJECT_ROOT / "data" / "labels" / "fields.csv"
+# Kept because other scripts still import it for the development set; they move
+# to document_sets one by one as they gain the --set option.
+FIELDS_PATH = SETS["dev"].field_labels
 COLUMNS = ["adam", "field", "status", "value", "page", "notes", "quote"]
 
 # Informational fields are either stated or absent; "required" only makes sense
@@ -102,10 +105,13 @@ def check_row(row, pages, errors, warnings, where):
 
 
 def main():
-    labels = load_labels()
+    doc_set, extra = pop_set_option(sys.argv[1:])
+    if extra:
+        raise SystemExit(f"unexpected arguments: {' '.join(extra)}")
+    labels = load_document_labels(doc_set.document_labels)
     errors, warnings = [], []
 
-    with FIELDS_PATH.open(encoding="utf-8-sig", newline="") as handle:
+    with doc_set.field_labels.open(encoding="utf-8-sig", newline="") as handle:
         reader = csv.reader(handle)
         header = next(reader)
         if header != COLUMNS:
@@ -125,7 +131,7 @@ def main():
     for adam, label in labels.items():
         if label != POSITIVE_LABEL:
             continue
-        pages = extract_pages(PDF_DIR / f"{adam}.pdf")
+        pages = extract_pages(doc_set.pdf_dir / f"{adam}.pdf")
         if sum(1 for p in pages if not p.reliable) / max(len(pages), 1) <= MAX_UNRELIABLE_SHARE:
             pages_by_adam[adam] = pages
 
@@ -134,7 +140,7 @@ def main():
         adam, field = row[0], row[1]
         where = f"line {line} {adam} {field}"
         if adam not in pages_by_adam:
-            errors.append(f"{where}: not a readable full tender in document_types.csv")
+            errors.append(f"{where}: not a readable full tender in {doc_set.document_labels.name}")
             continue
         if (adam, field) in seen:
             errors.append(f"{where}: duplicate of line {seen[(adam, field)]}")
@@ -147,7 +153,7 @@ def main():
             if (adam, field) not in seen:
                 errors.append(f"{adam} {field}: missing row")
 
-    print(f"Rows checked: {len(rows)} for {len(pages_by_adam)} documents\n")
+    print(f"Set: {doc_set.name}. Rows checked: {len(rows)} for {len(pages_by_adam)} documents\n")
     # An overview of the labels, useful later to see which statuses a model must handle.
     for field in ALLOWED_STATUS:
         counts = {}

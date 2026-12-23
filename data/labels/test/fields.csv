@@ -1,0 +1,25 @@
+﻿adam,field,status,value,page,notes,quote
+26PROC018460659,deadline,stated,2026-03-02 15:00,7,,"Η καταληκτική ημερομηνία παραλαβής των προσφορών είναι η 02.03.2026, ημέρα Δευτέρα και ώρα 15:00."
+26PROC018460659,estimated_value,stated,150000.00,1,,"προϋπολογιζόμενης δαπάνης 150.000,00 € πλέον Φ.Π.Α."
+26PROC018460659,bid_guarantee,required,2% / 3000.00,11,amount 3000 in the table below,"εγγυητική επιστολή συμμετοχής ίση με το δύο τοις εκατό (2%)"
+26PROC019689005,deadline,stated,2026-09-28 23:59,9,time stated as 23:59:29,"Η καταληκτική ημερομηνία παραλαβής των προσφορών είναι η Δευτέρα 28 Σεπτεμβρίου 2026 και ώρα 23:59:29."
+26PROC019689005,estimated_value,stated,638723.46,1,,"792.017,09€, συμπεριλαμβανομένου του ΦΠΑ 24% και 638.723,46€ άνευ ΦΠΑ."
+26PROC019689005,bid_guarantee,required,2% per lot / 12760.00,14,up to 2% per lot - lots 4240.00 + 3130.00 + 5390.00 - 12760.00 for all lots,"ποσού έως 2%  επί της εκτιμώμενης αξίας, εκτός ΦΠΑ, του κάθε τμήματος ως εξής:"
+26PROC020143078,deadline,stated,2026-11-16 14:00,2,,"Ημερομηνία Λήξης Υποβολής Προσφορών: 16/11/2026 14:00"
+26PROC020143078,estimated_value,stated,28000.00,2,table cell stated as 27999.99996 - title on page 1 gives 31640.00 with VAT,"27.999,99996 €"
+26PROC020143078,bid_guarantee,not_mentioned,,,small invitation,
+26PROC019989697,deadline,stated,2026-11-09 15:00,1,summary page - also in 1.5 on page 9,"Καταληκτική ημερομηνία υποβολής προσφορών ορίζεται η 9η Νοεμβρίου 2026 ημέρα Δευτέρα και ώρα 15:00."
+26PROC019989697,estimated_value,stated,210000.00,1,summary page - also on page 6,"εκτιμώμενης αξίας σύμβασης 210.000,00 € πλέον Φ.Π.Α. 24%"
+26PROC019989697,bid_guarantee,required,4200.00,1,summary page - also in 2.2.2 on page 14 - no percentage stated,"πρέπει να καταθέσουν εγγύηση συμμετοχής ύψους 4.200,00"
+26PROC019416420,deadline,stated,2026-07-31 14:00,8,,"Η καταληκτική ημερομηνία υποβολής των προσφορών είναι η 31η Ιουλίου 2026 ημέρα Παρασκευή και ώρα 14:00 μ.μ."
+26PROC019416420,estimated_value,stated,26612.90,15,total without VAT in the guarantee table - page 5 gives only 33000.00 with VAT,"26.612,90 €"
+26PROC019416420,bid_guarantee,required,2% / 532.26,14,total 532.26 on page 15 - or 2% of the items offered,"εγγυητική επιστολή συμμετοχής, που ανέρχεται στο 2% της συνολικής προϋπολογισθείσας δαπάνης"
+26PROC019820254,deadline,stated,2026-10-09 23:59,1,cover table - also in 1.5 on page 8,"Ημερομηνία: 09-10-2026"
+26PROC019820254,estimated_value,stated,42844.80,1,cover table - also on page 5,"42.844,80 Ευρώ πλέον Φ.Π.Α."
+26PROC019820254,bid_guarantee,required,2% / 857.00,11,,"2% της εκτιμώμενης αξίας της σύμβασης εκτός ΦΠΑ, εκ ποσού 857,00 ευρώ."
+26PROC019654721,deadline,stated,2026-08-26,3,no time,"Οι προσφορές θα αποστέλλονται μέχρι και την Τετάρτη  26-08-2026 μέσω ηλεκτρονικού ταχυδρομείου."
+26PROC019654721,estimated_value,stated,1116.00,2,with VAT,"υπάρχει αντίστοιχη πίστωση συνολικής αξίας 1.116,00 ευρώ"
+26PROC019654721,bid_guarantee,not_mentioned,,,small invitation,
+26PROC019944459,deadline,stated,2026-10-20 14:30,1,time stated as 2:30 μ.μ.,"Έως  την 20/10/2026   ημέρα  ΤΡΙΤΗ και ώρα 2:30 μ.μ."
+26PROC019944459,estimated_value,stated,16560.00,1,,"ΣΥΝΟΛΙΚΗΣ ΠΡΟΫΠΟΛΟΓΙΖΟΜΕΝΗΣ ΔΑΠΑΝΗΣ 16.560 € ΠΛΕΟΝ  ΦΠΑ"
+26PROC019944459,bid_guarantee,not_mentioned,,,small invitation,
