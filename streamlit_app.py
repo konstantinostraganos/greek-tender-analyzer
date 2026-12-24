@@ -4,6 +4,7 @@ Run locally with: streamlit run streamlit_app.py
 """
 
 import hashlib
+import html
 import os
 import re
 import tempfile
@@ -83,7 +84,8 @@ def show_check(check):
         st.write(LABEL_EXPLANATIONS.get(check.label, ""))
         # Shown only when the code confirmed the sentence is really in the document.
         if check.refers_elsewhere_quote and check.quotes_verified:
-            st.markdown(f"Το έγγραφο γράφει:\n> «{check.refers_elsewhere_quote}»")
+            st.write("Το έγγραφο γράφει:")
+            show_quote(check.refers_elsewhere_quote)
         st.info("Τα πεδία δεν εξάγονται: η ακρίβειά τους μετρήθηκε μόνο σε πλήρεις διακηρύξεις.")
         return False
     st.success(f"✅ Πλήρης διακήρυξη{page}")
@@ -107,7 +109,21 @@ def show_field(answer, quote_ok):
         else:
             st.caption(line)
             st.warning(message)
-        st.markdown(f"> «{answer.quote}»")
+        show_quote(answer.quote)
+
+
+def show_quote(text):
+    """Show a sentence from the document exactly as written.
+
+    The text comes from whatever PDF was uploaded, so it is escaped and kept out of
+    Markdown: otherwise addresses become clickable links and symbols such as * or #
+    change the page, while the evidence must appear unaltered.
+    """
+    st.markdown(
+        '<div style="border-left: 3px solid #d0d0d0; padding: 0.25rem 0 0.25rem 1rem; '
+        f'color: #6b6b6b; margin: 0.5rem 0 1rem 0;">«{html.escape(text)}»</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def greek_amount(plain):
