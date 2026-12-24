@@ -5,6 +5,7 @@ Run locally with: streamlit run streamlit_app.py
 
 import hashlib
 import os
+import re
 import tempfile
 
 import streamlit as st
@@ -21,6 +22,27 @@ from tender_analyzer.sheet import (
 )
 
 st.set_page_config(page_title="Greek Tender Analyzer", page_icon="📄")
+
+REPO_URL = "https://github.com/konstantinostraganos/greek-tender-analyzer"
+TEST_SET_URL = f"{REPO_URL}#test-set-newer-unseen-documents"
+
+# Fixed Greek explanations: the model's own reason is in English and varies from run
+# to run, while the label is what was evaluated, so the label decides the wording.
+LABEL_EXPLANATIONS = {
+    "summary": "Είναι περίληψη: οι όροι συμμετοχής βρίσκονται στην πλήρη διακήρυξη, που είναι άλλο έγγραφο.",
+    "eu_notice": "Είναι το ευρωπαϊκό έντυπο προκήρυξης (TED): δίνει βασικά στοιχεία, αλλά οι όροι "
+                 "συμμετοχής βρίσκονται στη διακήρυξη.",
+    "extension": "Είναι ανακοίνωση παράτασης προθεσμίας για διαγωνισμό που έχει ήδη προκηρυχθεί.",
+    "decision": "Είναι απόφαση της αναθέτουσας αρχής, όχι η ίδια η διακήρυξη.",
+    "other": "Δεν είναι διακήρυξη, για παράδειγμα διευκρινίσεις ή άλλο συνοδευτικό έγγραφο.",
+}
+
+ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?$")
+PLAIN_AMOUNT = re.compile(r"^\d+\.\d{2}$")
+# A plain amount inside a longer answer, e.g. the 15820.00 of "2% / 15820.00",
+# but not a percentage or part of a longer number.
+EMBEDDED_AMOUNT = re.compile(r"(?<![\d.,])(\d+\.\d{2})(?![\d%])")
+GREEK_AMOUNT_EURO = re.compile(r"(\d{1,3}(?:\.\d{3})*,\d{2})\s*€")
 
 
 @st.cache_resource
@@ -48,13 +70,20 @@ def run_analysis(pdf_bytes):
 
 def show_check(check):
     if check.label is None:
-        st.warning(f"Το έγγραφο δεν ήταν δυνατό να κριθεί: {check.reason}")
+        st.warning(
+            "Το έγγραφο δεν ήταν δυνατό να κριθεί: το κείμενό του δεν διαβάζεται αξιόπιστα, "
+            "για παράδειγμα σαρωμένες σελίδες ή χαλασμένη γραμματοσειρά. Το εργαλείο "
+            "προτιμά να μην απαντήσει παρά να μαντέψει."
+        )
         return False
     name = DOCUMENT_NAMES.get(check.label, check.label)
     page = f" (σελ. {check.evidence_page})" if check.evidence_page else ""
     if check.label != FULL_TENDER:
         st.error(f"⛔ Το έγγραφο είναι **{name}**{page}, όχι πλήρης διακήρυξη.")
-        st.write(f"Λόγος: {check.reason}")
+        st.write(LABEL_EXPLANATIONS.get(check.label, ""))
+        # Shown only when the code confirmed the sentence is really in the document.
+        if check.refers_elsewhere_quote and check.quotes_verified:
+            st.markdown(f"Το έγγραφο γράφει:\n> «{check.refers_elsewhere_quote}»")
         st.info("Τα πεδία δεν εξάγονται: η ακρίβειά τους μετρήθηκε μόνο σε πλήρεις διακηρύξεις.")
         return False
     st.success(f"✅ Πλήρης διακήρυξη{page}")
@@ -66,7 +95,7 @@ def show_check(check):
 def show_field(answer, quote_ok):
     with st.container(border=True):
         st.markdown(f"**{FIELD_NAMES[answer.field]}**")
-        text = field_text(answer)
+        text = display_value(answer, field_text(answer))
         if answer.status is None or answer.page is None:
             st.markdown(text)
             return
@@ -81,6 +110,88 @@ def show_field(answer, quote_ok):
         st.markdown(f"> «{answer.quote}»")
 
 
+def greek_amount(plain):
+    whole, cents = plain.split(".")
+    return f"{int(whole):,}".replace(",", ".") + f",{cents} €"
+
+
+def display_value(answer, text):
+    """Show dates and amounts the way a Greek reader writes them.
+
+    Only the display changes: the pipeline keeps its normalized values, which are
+    what the evaluation scored.
+    """
+    if answer.field == "deadline":
+        match = ISO_DATE.match(text)
+        if match:
+            year, month, day, time = match.groups()
+            return f"{day}/{month}/{year}" + (f", {time}" if time else "")
+        return text
+    if PLAIN_AMOUNT.match(text):
+        return greek_amount(text)
+    text = EMBEDDED_AMOUNT.sub(lambda m: greek_amount(m.group(1)), text)
+    # The model sometimes copies an amount already in Greek format: only the spacing
+    # before the euro sign is evened out.
+    return GREEK_AMOUNT_EURO.sub(lambda m: f"{m.group(1)} €", text)
+
+
+def show_sidebar():
+    with st.sidebar:
+        st.header("Πώς δουλεύει")
+        st.markdown(
+            "1. **Έλεγχος εγγράφου:** είναι πλήρης διακήρυξη ή περίληψη, παράταση, "
+            "ευρωπαϊκό έντυπο; Αν δεν είναι, σταματά.\n"
+            "2. **Εύρεση σελίδων:** για κάθε πεδίο βρίσκει τις 3 πιο σχετικές σελίδες (BM25).\n"
+            "3. **Ανάγνωση:** ένα LLM (gpt-oss-120b) απαντά μόνο από αυτές τις σελίδες "
+            "και πρέπει να αντιγράψει τη φράση από την οποία βγήκε η απάντηση.\n"
+            "4. **Έλεγχος απόδειξης:** ο κώδικας ελέγχει ότι η φράση υπάρχει αυτούσια στη σελίδα."
+        )
+
+        st.header("Πόσο αξιόπιστο είναι")
+        # The figures come from the README; the context sits next to the headline
+        # number, because a bare percentage hides what kind of errors remain.
+        st.markdown(
+            "Μετρημένο σε **15 νέα έγγραφα** (Δεκ 2025 – Νοε 2026) που το εργαλείο "
+            "δεν είχε δει ποτέ:\n"
+            "- **0** επινοημένες τιμές και **0** πεδία που υπήρχαν αλλά χάθηκαν\n"
+            "- σωστή σελίδα σε **20 από 21** απαντήσεις\n"
+            "- **19 από 24** πεδία απολύτως σωστά (79%). Από τα 5 υπόλοιπα, τα 3 ήταν "
+            "ελλιπή (το ποσοστό της εγγύησης χωρίς το ποσό) και 1 θέμα μορφής."
+        )
+        st.caption(
+            "Γνωστές αδυναμίες: τιμές που υπάρχουν μόνο σε πίνακες, και τα νέα "
+            "ευρωπαϊκά έντυπα (eForms), που ο έλεγχος εγγράφου δεν αναγνωρίζει ακόμα."
+        )
+
+
+def show_highlights():
+    # dev 30 + test 15 documents; quotes 48/49 + 20/21 verified; no invented value in either set.
+    first, second, third = st.columns(3)
+    first.metric("Έγγραφα αξιολογήθηκαν", "45")
+    second.metric("Επινοημένες τιμές", "0")
+    third.metric("Αποδείξεις επαληθευμένες", "68 / 70")
+
+
+def show_footer():
+    # The app uses PyMuPDF under the AGPL, which requires offering the source code
+    # to everyone who uses the app over a network; one discreet line is enough.
+    st.divider()
+    st.caption(
+        f"[Μεθοδολογία και αποτελέσματα]({TEST_SET_URL}) · "
+        f"Ανοιχτός κώδικας (AGPL-3.0): [GitHub]({REPO_URL})"
+    )
+
+
+def show_what_you_get():
+    st.info(
+        "**Τι θα πάρεις:** αν το έγγραφο είναι πλήρης διακήρυξη, την προθεσμία υποβολής, "
+        "την εκτιμώμενη αξία χωρίς ΦΠΑ και την εγγύηση συμμετοχής. Για καθένα, τη σελίδα "
+        "και την ακριβή φράση, ώστε να το ελέγξεις σε δευτερόλεπτα. Αν δεν είναι πλήρης "
+        "διακήρυξη, θα σου πει τι είναι και γιατί."
+    )
+
+
+show_sidebar()
 st.title("📄 Greek Tender Analyzer")
 st.write(
     "Ανέβασε το PDF μιας διακήρυξης δημόσιου διαγωνισμού. Το εργαλείο ελέγχει αν "
@@ -88,12 +199,16 @@ st.write(
     "**εγγύηση συμμετοχής**, με τη σελίδα και την ακριβή φράση από την οποία βγήκε κάθε απάντηση."
 )
 st.caption(
-    "Βοηθά τον άνθρωπο που ελέγχει, δεν τον αντικαθιστά. Σε 15 νέα, άγνωστα έγγραφα "
-    "τα πεδία ήταν σωστά στο 79% των περιπτώσεων, χωρίς καμία επινοημένη τιμή."
+    "Κάθε απάντηση έρχεται με τη σελίδα και την ακριβή φράση του εγγράφου, ελεγμένη "
+    "αυτόματα. Δεν επινοεί τιμές: όταν κάτι δεν υπάρχει, το λέει. Βοηθά τον άνθρωπο "
+    "που ελέγχει, δεν τον αντικαθιστά."
 )
+show_highlights()
 
 uploaded = st.file_uploader("PDF διακήρυξης", type="pdf")
 if uploaded is None:
+    show_what_you_get()
+    show_footer()
     st.stop()
 
 pdf_bytes = uploaded.getvalue()
@@ -114,3 +229,5 @@ if show_check(analysis.check):
         show_field(answer, analysis.quote_ok[answer.field])
     tokens = analysis.tokens
     st.caption(f"Tokens: {tokens}" + (" (όλα από την cache)" if tokens == 0 else ""))
+
+show_footer()
