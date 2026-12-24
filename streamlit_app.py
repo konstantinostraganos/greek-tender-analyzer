@@ -13,6 +13,7 @@ import streamlit as st
 from openai import RateLimitError
 
 from tender_analyzer.document_check import make_client
+from tender_analyzer.pages import render_evidence
 from tender_analyzer.sheet import (
     DOCUMENT_NAMES,
     FIELD_NAMES,
@@ -22,7 +23,8 @@ from tender_analyzer.sheet import (
     indicator,
 )
 
-st.set_page_config(page_title="Greek Tender Analyzer", page_icon="📄")
+# Wide, so each answer can sit next to the page it was taken from.
+st.set_page_config(page_title="Greek Tender Analyzer", page_icon="📄", layout="wide")
 
 REPO_URL = "https://github.com/konstantinostraganos/greek-tender-analyzer"
 TEST_SET_URL = f"{REPO_URL}#test-set-newer-unseen-documents"
@@ -39,7 +41,8 @@ LABEL_EXPLANATIONS = {
 }
 
 ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?$")
-PLAIN_AMOUNT = re.compile(r"^\d+\.\d{2}$")
+# Two or more decimals: the model copies amounts such as 27999.99996 as written.
+PLAIN_AMOUNT = re.compile(r"^\d+\.\d{2,}$")
 # A plain amount inside a longer answer, e.g. the 15820.00 of "2% / 15820.00",
 # but not a percentage or part of a longer number.
 EMBEDDED_AMOUNT = re.compile(r"(?<![\d.,])(\d+\.\d{2})(?![\d%])")
@@ -94,22 +97,51 @@ def show_check(check):
     return True
 
 
-def show_field(answer, quote_ok):
+def show_field(answer, quote_ok, pdf_bytes):
     with st.container(border=True):
-        st.markdown(f"**{FIELD_NAMES[answer.field]}**")
         text = display_value(answer, field_text(answer))
         if answer.status is None or answer.page is None:
+            st.markdown(f"**{FIELD_NAMES[answer.field]}**")
             st.markdown(text)
             return
-        st.markdown(f"### {text}")
-        confident, message = indicator(answer, quote_ok)
-        line = f"Σελίδα {answer.page}"
-        if confident:
-            st.caption(f"{line} · {message} η παράθεση βρέθηκε αυτούσια στη σελίδα")
-        else:
-            st.caption(line)
-            st.warning(message)
-        show_quote(answer.quote)
+        answer_column, evidence_column = st.columns([2, 3], gap="large")
+        with answer_column:
+            st.markdown(f"**{FIELD_NAMES[answer.field]}**")
+            st.markdown(f"### {text}")
+            confident, message = indicator(answer, quote_ok)
+            line = f"Σελίδα {answer.page}"
+            if confident:
+                st.caption(f"{line} · {message} η παράθεση βρέθηκε αυτούσια στη σελίδα")
+            else:
+                st.caption(line)
+                st.warning(message)
+            show_quote(answer.quote)
+        with evidence_column:
+            show_evidence(pdf_bytes, answer)
+
+
+@st.cache_data(show_spinner=False)
+def evidence_image(pdf_bytes, page_number, quote, crop):
+    # Cached per file, page and quote, so reruns triggered by any click reuse it.
+    return render_evidence(pdf_bytes, page_number, quote, crop=crop)
+
+
+EVIDENCE_CAPTIONS = {
+    "exact": "Η φράση επισημασμένη πάνω στη σελίδα {page} του PDF.",
+    "partial": "Επισημαίνεται το κομμάτι της φράσης που εντοπίστηκε στη σελίδα {page}.",
+    "not_found": "Η φράση δεν εντοπίστηκε οπτικά στη σελίδα {page}· φαίνεται ολόκληρη η σελίδα.",
+}
+
+
+def show_evidence(pdf_bytes, answer):
+    image, match = evidence_image(pdf_bytes, answer.page, answer.quote, crop=True)
+    st.image(image, width="stretch")
+    st.caption(EVIDENCE_CAPTIONS[match].format(page=answer.page))
+    # Without a match the image above already is the whole page.
+    if match != "not_found":
+        with st.expander("Δες ολόκληρη τη σελίδα"):
+            full_page, _ = evidence_image(pdf_bytes, answer.page, answer.quote, crop=False)
+            st.image(full_page, width="stretch")
 
 
 def show_quote(text):
@@ -235,6 +267,8 @@ if st.session_state.get("digest") != digest:
     try:
         st.session_state.analysis = run_analysis(pdf_bytes)
         st.session_state.digest = digest
+        # Kept in memory, never on disk, to draw the evidence pages.
+        st.session_state.pdf_bytes = pdf_bytes
     except RateLimitError:
         st.error("Εξαντλήθηκε προσωρινά το δωρεάν όριο του μοντέλου. Δοκίμασε ξανά σε λίγα λεπτά.")
         st.stop()
@@ -242,7 +276,7 @@ if st.session_state.get("digest") != digest:
 analysis = st.session_state.analysis
 if show_check(analysis.check):
     for answer in analysis.fields:
-        show_field(answer, analysis.quote_ok[answer.field])
+        show_field(answer, analysis.quote_ok[answer.field], st.session_state.pdf_bytes)
     tokens = analysis.tokens
     st.caption(f"Tokens: {tokens}" + (" (όλα από την cache)" if tokens == 0 else ""))
 
