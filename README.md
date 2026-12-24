@@ -12,8 +12,11 @@ should bid and does not replace legal review.
 **Status:**
 - Phase 1 complete: reliable per-page text extraction.
 - Step 0 complete on the development set: deciding whether a PDF is a full tender.
-- Step 1 complete on the development set for three fields: deadline, estimated value, bid guarantee.
-- Next: a test set of newer, unseen documents, then a web demo.
+- Step 1 complete for three fields: deadline, estimated value, bid guarantee.
+- Test set complete: on 15 newer, unseen documents the three fields were right in
+  19 of 24 cases (79%, against 95% on the development set), with no invented value.
+  See [Test set](#test-set-newer-unseen-documents).
+- Next: a web demo.
 
 ## Usage
 
@@ -196,7 +199,7 @@ fixed nothing and used noticeably more of the daily token budget.
 **How much to trust these numbers:** the 30 documents were used to design the
 checker, so these are development-set results. To limit overfitting, the number
 of prompt changes was capped and the final version was committed before its
-run. A test set of newer, unseen documents will give the honest figure.
+run. The [test set](#test-set-newer-unseen-documents) gives the honest figure.
 
 **Cost:** 2,500–5,200 prompt tokens per document. The free tier's 200,000 tokens
 per day allow about one full evaluation per day, so every answer is cached by
@@ -299,15 +302,123 @@ increase and invented values stay at 0. Both held.
   the number words in its quote; the quote check caught it and the tool flags it.
 
 The two regressions show a gap in the adoption criterion: it did not measure
-*a wrong value where the first look abstained*. The test set will track it.
+*a wrong value where the first look abstained*. The test set tracks it with a
+*wrong value* metric.
 
 **How much to trust these numbers:** the same 20 documents were used to write the
 prompts and to measure them, so these are development-set results and likely
-optimistic. A test set of newer documents will give the honest figure.
+optimistic. The [test set](#test-set-newer-unseen-documents) gives the honest figure.
 
 **Cost:** about 13,500 tokens for `24PROC014901882` including Step 0 and one second
 look; the free tier's 200,000 tokens per day cover roughly 15 such documents.
 Every answer is cached by the exact text sent.
+
+## Test set: newer, unseen documents
+
+Everything above was measured on the documents the pipeline was designed on. To
+measure it on documents that played no part in its design, a test set was drawn
+and scored once with the frozen code.
+
+### How it was built
+
+1. **Drawn, not picked.** `scripts/sample_test_set.py` listed the 24,234 notices of
+   the last twelve months (December 2025 – November 2026) with the same filters as
+   the development sample, removed amendments and development documents, and drew
+   15 at random with a fixed seed. The list was committed before any PDF was
+   downloaded.
+2. **Labeled before any run.** Document types were labeled by hand. The field
+   labels were drafted with Claude, a different model from the evaluated
+   `gpt-oss-120b`, then verified by hand and by `check_fields.py --set test`
+   (every quote found on its page). Three edge cases met while labeling were added
+   to the guidelines before the run.
+3. **Scored once.** The evaluated code is commit `515bc99`; the run was not
+   repeated and nothing was changed afterwards.
+
+```cmd
+python scripts\evaluate_document_check.py llm --set test
+python scripts\extract_fields_llm.py --second-look --set test
+python scripts\evaluate_fields.py llm_v2 --set test
+```
+
+| Document type | Count |
+|---|---|
+| `full_tender` | 8 |
+| `eu_notice` (all in the newer eForms layout) | 3 |
+| `summary` | 2 |
+| `extension`, `other` (a clarification notice) | 1 each |
+
+### Step 0 results
+
+| | Development set | **Test set** |
+|---|---|---|
+| Full tenders accepted | 19/23 | **8/8** |
+| Other documents rejected | 6/7 | **3/7** |
+| Wrongly accepted (misleading) | 1 | **4** |
+| Undecided | 3 | 0 |
+
+All eight full tenders were accepted, including a PDF that opens with a summary
+page and continues with the full tender, and three short invitations. The
+clarification notice, the extension and one summary were rejected.
+
+**Data drift.** The four wrong acceptances are all three EU notices and one
+summary. The EU notices of 2024 used the old form layout, caught by the rule on
+`II.1.1)`; the 2026 notices use the newer eForms layout ("1. Αγοραστής",
+"2. Διαδικασία", "5. Παρτίδα"), which has no such marker, and the model alone
+accepts them, as it did with the old forms before the rule was added. The rule
+was right for the data it was written on and silently stopped applying. The
+wrongly accepted summary states "Προϋποθέσεις συμμετοχής: Όπως περιγράφονται στη
+Διακήρυξη", the very sentence the model is asked to quote, and the model missed it.
+
+With only seven other documents, the rejection rate is uncertain (95% interval
+16–75%), but the pattern is clear: every eForms notice passed.
+
+### Field results
+
+| | Development set | **Test set** |
+|---|---|---|
+| Deadline | 19/20 | **7/8** |
+| Estimated value | 19/20 | **7/8** |
+| Bid guarantee | 19/20 | **5/8** |
+| **Total full** | 57/60 = 95% (86–98%) | **19/24 = 79% (60–91%)** |
+| Correct status | 59/60 | **24/24** |
+| Invented a value the document does not state | 0/10 | **0/3** |
+| Missed a value the document states | 1/50 | **0/21** |
+| Gave a wrong value (new metric, see below) | 2/49 | **5/21** |
+| Quote found verbatim on the cited page | 48/49 | **20/21** |
+
+Intervals are 95% Wilson intervals. The drop from 95% to 79% is the expected cost
+of measuring on documents the prompts were not written for.
+
+The *wrong value* metric counts answers that give a value which is not the labelled
+one. It was added before the test run because the second-look criterion had not
+measured it (see the regressions above). On the test set the second look was never
+triggered: every field was answered, or correctly reported as absent, from the top
+three pages.
+
+**The five errors are not equally serious:**
+
+| Kind | Cases | What happened |
+|---|---|---|
+| Incomplete guarantee | 3 | The answer gives the correct "2%" but not the amount, which in all three tenders appears only in a table under the sentence |
+| Wrong amount | 1 | `26PROC019416420`: 33,000.00 with VAT from page 5 instead of 26,612.90 without VAT, which appears only in a table on page 15 that retrieval did not return |
+| Format | 1 | `26PROC019689005`: `2026-09-28 23:59:29` instead of `23:59`; date and time are right |
+
+The scoring rules were fixed before the run and the headline figure uses them
+unchanged; the breakdown is given next to it, not instead of it. In one more case
+(`26PROC020143078`) the value is right but the quote is not verbatim on the page;
+the quote check caught it and the tool flags it.
+
+### What the test set shows
+
+- **What holds:** no invented values, no missed fields, correct statuses, and the
+  right page in 20 of 21 answers.
+- **Main weakness: tables.** Four of the five field errors concern a value that
+  appears only in a table, the same weakness behind `24PROC014197049` in the
+  development set.
+- **Step 0 needs a rule for eForms**, the document format that changed between the
+  two samples.
+- Any fix for these will be measured on new documents, not on this test set,
+  which has now been seen.
 
 ## Project structure
 
@@ -322,6 +433,7 @@ src/tender_analyzer/   application code
   field_extraction.py  Step 1: LLM extraction with quote check and second look
   __main__.py          command line: PDF -> participation sheet
 scripts/               data preparation and experiments behind every decision
+  document_sets.py     paths of the development and test sets (--set test)
 data/labels/           manual ground truth and the guidelines used to write it
 tests/                 unit tests for normalization, text signals, reliability and retrieval
 ```
@@ -357,8 +469,9 @@ identified by its ADAM, the registry's unique posting ID.
 
 | Path | In git | Contents |
 |---|---|---|
-| `data/sample_manifest.csv` | yes | The fixed sample: one row per document with registry metadata |
-| `data/labels/` | yes | Manual document-type and field labels with their guidelines |
+| `data/sample_manifest.csv` | yes | The development sample: one row per document with registry metadata |
+| `data/test_manifest.csv` | yes | The test sample, drawn by `scripts/sample_test_set.py` |
+| `data/labels/` | yes | Document-type and field labels with their guidelines; test labels in `data/labels/test/` |
 | `data/raw/` | no | Source PDFs and registry exports; re-downloadable by ADAM |
 | `data/processed/` | no | Extracted text, measurements and cached LLM answers; regenerable |
 
@@ -368,6 +481,7 @@ and supply notices published 1 January – 28 June 2024, by
 
 ```cmd
 python scripts\download_pdfs.py
+python scripts\download_pdfs.py --set test
 ```
 
 The attachment endpoint rate-limits well below the documented 350 requests

@@ -10,6 +10,8 @@ Agreed next steps. Items are removed once done.
 - [x] Push local commits
 
 ## Demo
+- [ ] Evidence view: the PDF page as an image with the quote highlighted
+- [ ] Ready-made examples (full tender, summary, eForms notice, unreadable PDF), served from the cache
 - [ ] Second-look answers shown as "⚠️ χαμηλότερη βεβαιότητα, έλεγξε τη σελίδα"
 - [ ] Unverified quotes shown as "⚠️ η απόδειξη δεν ταιριάζει ακριβώς, έλεγξε τη σελίδα"
 - [ ] Normalise Greek-format amounts ("15.820,00€" -> "15820.00")
@@ -17,10 +19,13 @@ Agreed next steps. Items are removed once done.
 - [ ] Show a fixed Greek explanation per document label instead of the model's English reason
 
 ## Test set (new 2025-2026 documents)
-- [ ] Label with the same guidelines, evaluate once, no tuning afterwards
-- [ ] Add metric: wrong value instead of abstention (missed by the v2 decision criterion)
+- [x] Label with the same guidelines, evaluate once, no tuning afterwards
+- [x] Add metric: wrong value instead of abstention (missed by the v2 decision criterion)
 
 ## Optional
+- [ ] Values that appear only in tables (4 of 5 test-set field errors)
+- [ ] Step 0 rule for the eForms layout of EU notices (all 3 passed on the test set)
+- [ ] Demo tabs: "how it was found" (retrieved pages, second look) and "how well it works"
 - [ ] Remaining 4 fields
 - [ ] "Παραπέμπει αλλού" handling for summaries
 - [ ] Pydantic for LLM answer validation
