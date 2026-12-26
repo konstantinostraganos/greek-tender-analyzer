@@ -28,6 +28,21 @@ st.set_page_config(page_title="Greek Tender Analyzer", page_icon="📄", layout=
 
 REPO_URL = "https://github.com/konstantinostraganos/greek-tender-analyzer"
 TEST_SET_URL = f"{REPO_URL}#test-set-newer-unseen-documents"
+# Public download link of a notice's attachment in the official registry.
+REGISTRY_PDF_URL = "https://cerpp.eprocurement.gov.gr/khmdhs-opendata/notice/attachment/{adam}"
+
+# Linked, not stored: the documents stay on the registry's server, so the repository
+# redistributes no document. One example per behaviour worth seeing.
+EXAMPLES = [
+    ("24PROC014901882", "Πλήρης διακήρυξη",
+     "τρία πεδία με επισημασμένη απόδειξη· η εγγύηση βρίσκεται σε δεύτερη αναζήτηση"),
+    ("24PROC014472491", "Περίληψη διακήρυξης",
+     "αναγνωρίζεται ως περίληψη και η ανάλυση σταματά"),
+    ("24PROC014109363", "Ευρωπαϊκό έντυπο (TED)",
+     "αναγνωρίζεται ως ευρωπαϊκό έντυπο, όχι διακήρυξη"),
+    ("24PROC014975454", "Διακήρυξη με χαλασμένη γραμματοσειρά",
+     "το κείμενο δεν διαβάζεται αξιόπιστα, οπότε το εργαλείο δεν απαντά"),
+]
 
 # Fixed Greek explanations: the model's own reason is in English and varies from run
 # to run, while the label is what was evaluated, so the label decides the wording.
@@ -236,6 +251,15 @@ def show_what_you_get():
         "την εκτιμώμενη αξία χωρίς ΦΠΑ και την εγγύηση συμμετοχής. Για καθένα, τη σελίδα "
         "και την ακριβή φράση, ώστε να το ελέγξεις σε δευτερόλεπτα. Αν δεν είναι πλήρης "
         "διακήρυξη, θα σου πει τι είναι και γιατί."
+    )
+    st.markdown("**Δεν έχεις PDF;** Κατέβασε ένα από τα παρακάτω από το ΚΗΜΔΗΣ και ανέβασέ το:")
+    st.markdown("\n".join(
+        f"- [{title}]({REGISTRY_PDF_URL.format(adam=adam)}): {what}"
+        for adam, title, what in EXAMPLES
+    ))
+    st.caption(
+        "Τα έγγραφα ανοίγουν από τον επίσημο server του Κεντρικού Ηλεκτρονικού Μητρώου "
+        "Δημοσίων Συμβάσεων (ΚΗΜΔΗΣ), με άδεια CC BY 4.0."
     )
 
 
