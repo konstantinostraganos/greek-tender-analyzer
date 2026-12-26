@@ -10,13 +10,13 @@ Agreed next steps. Items are removed once done.
 - [x] Push local commits
 
 ## Demo
-- [ ] Evidence view: the PDF page as an image with the quote highlighted
-- [ ] Ready-made examples (full tender, summary, eForms notice, unreadable PDF), served from the cache
+- [x] Evidence view: the PDF page as an image with the quote highlighted
+- [x] Example documents, linked to the registry (full tender, summary, EU notice, unreadable PDF)
 - [x] Second-look answers shown as "⚠️ χαμηλότερη βεβαιότητα, έλεγξε τη σελίδα"
 - [x] Unverified quotes shown as "⚠️ η απόδειξη δεν ταιριάζει ακριβώς, έλεγξε τη σελίδα"
 - [x] Show dates and amounts in Greek format on the page ("851.000,00 €", "12/07/2024, 15:00")
 - [x] AGPL source link on the page
-- [ ] Practical: PyMuPDF size on Streamlit Cloud, shared API key and rate limits
+- [x] Deployed on Streamlit Community Cloud (shared Groq key; rate limits reported on the page)
 - [x] Show a fixed Greek explanation per document label instead of the model's English reason
 
 ## Test set (new 2025-2026 documents)

@@ -9,6 +9,12 @@ exact quoted source text.
 The tool supports a human reviewer; it does not decide whether a company
 should bid and does not replace legal review.
 
+**[Live demo: greek-tender-analyzer.streamlit.app](https://greek-tender-analyzer.streamlit.app)**:
+upload a tender PDF and see each answer next to the page it was taken from, with the
+quoted sentence highlighted.
+
+![Each answer next to its page, with the quoted sentence highlighted](docs/demo.png)
+
 **Status:**
 - Phase 1 complete: reliable per-page text extraction.
 - Step 0 complete on the development set: deciding whether a PDF is a full tender.
@@ -16,13 +22,19 @@ should bid and does not replace legal review.
 - Test set complete: on 15 newer, unseen documents the three fields were right in
   19 of 24 cases (79%, against 95% on the development set), with no invented value.
   See [Test set](#test-set-newer-unseen-documents).
-- Next: a web demo.
+- Web demo live on Streamlit Community Cloud.
 
 ## Usage
 
+The [web demo](https://greek-tender-analyzer.streamlit.app) needs nothing but a PDF.
+To run the same page locally, or the command line version:
+
 ```cmd
+python -m streamlit run streamlit_app.py
 python -m tender_analyzer data\raw\pdfs\24PROC014901882.pdf
 ```
+
+Both show the evaluated pipeline unchanged; the command line prints:
 
 ```
 Αρχείο: 24PROC014901882.pdf
@@ -424,14 +436,17 @@ the quote check caught it and the tool flags it.
 
 ```
 src/tender_analyzer/   application code
-  pages.py             PDF -> pages (the only module using the PDF library)
+  pages.py             PDF -> pages, and page images with the quote highlighted
+                       (the only module using the PDF library)
   normalize.py         targeted text normalization
   text_signals.py      measurable text-quality signals
   reliability.py       per-page reliability verdict
   document_check.py    Step 0: is the PDF a full tender (rule + LLM)
   retrieval.py         BM25 page ranking per field
   field_extraction.py  Step 1: LLM extraction with quote check and second look
-  __main__.py          command line: PDF -> participation sheet
+  sheet.py             PDF -> participation sheet, shared by both front ends
+  __main__.py          command line front end
+streamlit_app.py       web demo front end
 scripts/               data preparation and experiments behind every decision
   document_sets.py     paths of the development and test sets (--set test)
 data/labels/           manual ground truth and the guidelines used to write it
