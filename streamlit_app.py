@@ -10,6 +10,7 @@ import re
 import tempfile
 
 import streamlit as st
+from dotenv import load_dotenv
 from openai import RateLimitError
 
 from tender_analyzer.document_check import make_client
@@ -276,6 +277,19 @@ st.caption(
     "που ελέγχει, δεν τον αντικαθιστά."
 )
 show_highlights()
+
+# Locally the key comes from .env; on Streamlit Cloud the secrets are already in the
+# environment and there is no .env, so this does nothing there.
+load_dotenv()
+# Without a key every upload would fail deep inside the client with a KeyError;
+# saying so up front makes a missing deployment secret obvious.
+if not os.environ.get("GROQ_API_KEY"):
+    st.error(
+        "Λείπει το κλειδί του Groq (GROQ_API_KEY). Τοπικά μπαίνει στο αρχείο .env, "
+        "στο Streamlit Cloud στα Secrets της εφαρμογής."
+    )
+    show_footer()
+    st.stop()
 
 uploaded = st.file_uploader("PDF διακήρυξης", type="pdf")
 if uploaded is None:

@@ -1,11 +1,14 @@
 [build-system]
-requires = ["setuptools>=61"]
+# 77 or newer reads the license as an SPDX expression (PEP 639).
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "tender-analyzer"
 version = "0.1.0"
 requires-python = ">=3.13"
+# Same license as PyMuPDF, which the project depends on.
+license = "AGPL-3.0-only"
 
 [tool.setuptools.packages.find]
 where = ["src"]

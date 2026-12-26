@@ -2,3 +2,6 @@ pymupdf==2.0
 openai==3.49.0
 python-dotenv==1.2.4
 streamlit==1.69.0
+# Installs this project's own package from src/; editable, so it runs from the
+# repository and finds its cache folder there, as it does locally.
+-e .
